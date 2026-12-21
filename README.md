@@ -32,5 +32,3 @@ New AES files use AES-256-GCM. Decryption checks the authentication tag before p
 The versioned format contains a header, a random 16-byte salt, a random 12-byte nonce, ciphertext and a 16-byte tag. The header is authenticated. Passwords are processed with PBKDF2-HMAC-SHA256 using 600,000 iterations.
 
 Existing OpenSSL AES-256-CBC files can still be decrypted. Legacy CBC files have no authentication, so verify their contents against a trusted copy before re-encrypting them. Older versions of CryptoVault cannot read the new GCM format.
-
-Caesar, transposition and the Diffie-Hellman-to-Caesar demonstration are educational examples.
