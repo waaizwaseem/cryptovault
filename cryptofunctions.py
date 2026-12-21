@@ -1,11 +1,9 @@
 import hashlib
 import os
 import shutil
-import subprocess
 
 
-class CryptoError(Exception):
-    pass
+from aes_support import CryptoError, aes_encrypt_file, aes_decrypt_file, check_aes_available
 
 
 # CAESAR CIPHER
@@ -113,99 +111,6 @@ def check_openssl_installed():
         raise CryptoError(
             "OpenSSL was not found. AES/OpenSSL encryption may not work in Try Jupyter. "
             "Use local Python, VS Code, Kali Linux, or another environment with OpenSSL installed."
-        )
-
-    return True
-
-
-def aes_encrypt_file(input_path, output_path, password):
-    """
-    Encrypts a file using AES-256-CBC through OpenSSL.
-
-    Parameters:
-        input_path: original file path
-        output_path: encrypted output path
-        password: AES password
-
-    Returns:
-        True if successful.
-    """
-
-    check_openssl_installed()
-
-    if not os.path.exists(input_path):
-        raise CryptoError(f"Input file does not exist: {input_path}")
-
-    output_folder = os.path.dirname(output_path)
-
-    if output_folder:
-        os.makedirs(output_folder, exist_ok=True)
-
-    command = [
-        "openssl",
-        "enc",
-        "-aes-256-cbc",
-        "-salt",
-        "-pbkdf2",
-        "-in",
-        input_path,
-        "-out",
-        output_path,
-        "-pass",
-        f"pass:{password}"
-    ]
-
-    result = subprocess.run(
-        command,
-        capture_output=True,
-        text=True
-    )
-
-    if result.returncode != 0:
-        raise CryptoError(f"AES/OpenSSL encryption failed: {result.stderr}")
-
-    return True
-
-
-def aes_decrypt_file(input_path, output_path, password):
-    """
-    Decrypts a file encrypted using aes_encrypt_file().
-    """
-
-    check_openssl_installed()
-
-    if not os.path.exists(input_path):
-        raise CryptoError(f"Encrypted file does not exist: {input_path}")
-
-    output_folder = os.path.dirname(output_path)
-
-    if output_folder:
-        os.makedirs(output_folder, exist_ok=True)
-
-    command = [
-        "openssl",
-        "enc",
-        "-d",
-        "-aes-256-cbc",
-        "-pbkdf2",
-        "-in",
-        input_path,
-        "-out",
-        output_path,
-        "-pass",
-        f"pass:{password}"
-    ]
-
-    result = subprocess.run(
-        command,
-        capture_output=True,
-        text=True
-    )
-
-    if result.returncode != 0:
-        raise CryptoError(
-            "AES/OpenSSL decryption failed. The password may be wrong, "
-            "or the file may not be a valid AES encrypted file."
         )
 
     return True
