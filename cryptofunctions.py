@@ -3,7 +3,7 @@ import os
 import shutil
 
 
-from aes_support import CryptoError, aes_encrypt_file, aes_decrypt_file, check_aes_available
+from aes_support import CryptoError, aes_encrypt_file, aes_decrypt_file, check_aes_available, is_legacy_aes_file
 
 
 # CAESAR CIPHER

@@ -7,6 +7,7 @@ import unittest
 from pathlib import Path
 
 import cryptofunctions as crypto
+from aes_support import MAGIC, HEADER_SIZE
 from dsa_module import BatchQueue, LinkedList, UndoStack, binary_search_by_id, merge_sort
 
 
@@ -28,7 +29,7 @@ class CryptoTests(unittest.TestCase):
             data = os.urandom(150003)
             source.write_bytes(data)
             crypto.aes_encrypt_file(source, encrypted, "test password")
-            self.assertEqual(encrypted.read_bytes()[:8], b"Salted__")
+            self.assertEqual(encrypted.read_bytes()[:len(MAGIC)], MAGIC)
             crypto.aes_decrypt_file(encrypted, decrypted, "test password")
             self.assertEqual(decrypted.read_bytes(), data)
             crypto.save_hash_to_file(source, fingerprint)
@@ -47,17 +48,62 @@ class CryptoTests(unittest.TestCase):
                 crypto.aes_decrypt_file(encrypted, output, "password")
             self.assertEqual(output.read_bytes(), b"original")
 
+    def test_gcm_rejects_wrong_password_and_tampering(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source, encrypted, output = (Path(folder) / n for n in ("source", "enc", "out"))
+            source.write_bytes(os.urandom(100003))
+            crypto.aes_encrypt_file(source, encrypted, "correct password")
+            original = encrypted.read_bytes()
+            output.write_bytes(b"keep this")
+            with self.assertRaises(crypto.CryptoError):
+                crypto.aes_decrypt_file(encrypted, output, "wrong password")
+            self.assertEqual(output.read_bytes(), b"keep this")
+            for index in (0, len(MAGIC), HEADER_SIZE - 1, HEADER_SIZE, len(original) - 1):
+                modified = bytearray(original)
+                modified[index] ^= 1
+                encrypted.write_bytes(modified)
+                with self.assertRaises(crypto.CryptoError):
+                    crypto.aes_decrypt_file(encrypted, output, "correct password")
+                self.assertEqual(output.read_bytes(), b"keep this")
+            encrypted.write_bytes(original[:-1])
+            with self.assertRaises(crypto.CryptoError):
+                crypto.aes_decrypt_file(encrypted, output, "correct password")
+            self.assertEqual(output.read_bytes(), b"keep this")
+
+    def test_empty_file_and_random_salts(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source, encrypted, output = (Path(folder) / n for n in ("source", "enc", "out"))
+            source.write_bytes(b"")
+            crypto.aes_encrypt_file(source, encrypted, "password")
+            first = encrypted.read_bytes()
+            crypto.aes_encrypt_file(source, encrypted, "password")
+            self.assertNotEqual(first, encrypted.read_bytes())
+            crypto.aes_decrypt_file(encrypted, output, "password")
+            self.assertEqual(output.read_bytes(), b"")
+            with self.assertRaises(crypto.CryptoError):
+                crypto.aes_encrypt_file(source, encrypted, "")
+
+    def test_legacy_cbc_decryption(self):
+        from cryptography.hazmat.primitives import padding
+        from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+
+        salt = b"12345678"
+        material = hashlib.pbkdf2_hmac("sha256", b"password", salt, 10000, 48)
+        padder = padding.PKCS7(128).padder()
+        padded = padder.update(b"legacy file") + padder.finalize()
+        encryptor = Cipher(algorithms.AES(material[:32]), modes.CBC(material[32:])).encryptor()
+        legacy = b"Salted__" + salt + encryptor.update(padded) + encryptor.finalize()
+        with tempfile.TemporaryDirectory() as folder:
+            encrypted, output = (Path(folder) / n for n in ("enc", "out"))
+            encrypted.write_bytes(legacy)
+            crypto.aes_decrypt_file(encrypted, output, "password")
+            self.assertEqual(output.read_bytes(), b"legacy file")
+
     @unittest.skipUnless(shutil.which("openssl"), "OpenSSL CLI is optional")
     def test_openssl_interoperability(self):
         with tempfile.TemporaryDirectory() as folder:
             source, encrypted, decrypted = (Path(folder) / n for n in ("source", "enc", "dec"))
             source.write_bytes(b"OpenSSL compatibility test")
-            crypto.aes_encrypt_file(source, encrypted, "password")
-            subprocess.run(
-                ["openssl", "enc", "-d", "-aes-256-cbc", "-pbkdf2", "-in", str(encrypted),
-                 "-out", str(decrypted), "-pass", "pass:password"], check=True, capture_output=True
-            )
-            self.assertEqual(decrypted.read_bytes(), source.read_bytes())
             subprocess.run(
                 ["openssl", "enc", "-aes-256-cbc", "-salt", "-pbkdf2", "-in", str(source),
                  "-out", str(encrypted), "-pass", "pass:password"], check=True, capture_output=True

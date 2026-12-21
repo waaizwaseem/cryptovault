@@ -34,6 +34,7 @@ from cryptofunctions import (
     verify_file_integrity_from_hash_file,
     diffie_hellman_caesar_shift,
     check_aes_available,
+    is_legacy_aes_file,
     CryptoError,
 )
 
@@ -379,7 +380,7 @@ def encrypt_menu():
         print("  --- ENCRYPT FILES ---")
         print("  [1] Caesar Cipher")
         print("  [2] Transposition Cipher")
-        print("  [3] AES-256")
+        print("  [3] AES-256-GCM")
         print("  [4] Diffie-Hellman + Caesar")
         print("  [5] Back")
         print()
@@ -428,14 +429,14 @@ def encrypt_menu():
                 out_path = os.path.join(FOLDER_ENCRYPTED, out_name)
                 aes_encrypt_file(in_path, out_path, password)
                 print(f"\n  Done! Saved to: {out_path}")
-                log_operation("ENCRYPT", filename, "AES-256",
+                log_operation("ENCRYPT", filename, "AES-256-GCM",
                               output_path=out_path)
             except CryptoError as e:
                 print(f"  Crypto Error: {e}")
-                log_operation("ENCRYPT", filename, "AES-256", status="FAILED")
+                log_operation("ENCRYPT", filename, "AES-256-GCM", status="FAILED")
             except Exception as e:
                 print(f"  Error: {e}")
-                log_operation("ENCRYPT", filename, "AES-256", status="FAILED")
+                log_operation("ENCRYPT", filename, "AES-256-GCM", status="FAILED")
             pause()
 
         elif choice == "4":
@@ -476,7 +477,7 @@ def decrypt_menu():
         print("  --- DECRYPT FILES ---")
         print("  [1] Caesar Cipher")
         print("  [2] Transposition Cipher")
-        print("  [3] AES-256")
+        print("  [3] AES-256 (GCM or legacy CBC)")
         print("  [4] Back")
         print()
         choice = input("  decrypt> ").strip()
@@ -521,9 +522,12 @@ def decrypt_menu():
                 in_path  = os.path.join(FOLDER_ENCRYPTED, filename)
                 out_name = filename.replace(".enc", "_dec.txt")
                 out_path = os.path.join(FOLDER_DECRYPTED, out_name)
+                legacy = is_legacy_aes_file(in_path)
+                if legacy:
+                    print("  Warning: legacy CBC files cannot be authenticated.")
                 aes_decrypt_file(in_path, out_path, password)
                 print(f"\n  Done! Saved to: {out_path}")
-                log_operation("DECRYPT", filename, "AES-256", output_path=out_path)
+                log_operation("DECRYPT", filename, "AES-256-CBC" if legacy else "AES-256-GCM", output_path=out_path)
             except CryptoError as e:
                 print(f"  Crypto Error: {e}")
                 log_operation("DECRYPT", filename, "AES-256", status="FAILED")
@@ -763,7 +767,7 @@ def run_batch(operation_type):
                 out_name = fname.replace(".txt", "_aes.enc")
                 out_path = os.path.join(FOLDER_ENCRYPTED, out_name)
                 aes_encrypt_file(in_path, out_path, shared_key["password"])
-                log_operation("ENCRYPT", fname, "AES-256", output_path=out_path)
+                log_operation("ENCRYPT", fname, "AES-256-GCM", output_path=out_path)
 
             elif operation_type == "SHA256":
                 out_path = os.path.join(FOLDER_HASHES, fname + "_sha256.hash")
@@ -1016,7 +1020,7 @@ def settings_menu():
             print("\n  Supported algorithms:")
             print("  - Caesar Cipher")
             print("  - Transposition Cipher")
-            print("  - AES-256-CBC (bundled in the executable)")
+            print("  - AES-256-GCM (legacy CBC decryption supported)")
             print("  - Diffie-Hellman key exchange -> Caesar shift")
             print("  - SHA-256 (file fingerprint)")
             print("  - MD5 (comparison only)")

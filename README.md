@@ -27,4 +27,10 @@ The notebook is retained as the original project record. The runnable entry poin
 
 ## Security notes
 
-AES files use the OpenSSL-compatible salted AES-256-CBC format with PBKDF2. CBC does not authenticate file contents, and an incorrect password or modified file can occasionally pass padding checks. Use an authenticated encryption tool for sensitive data. Caesar, transposition and the Diffie-Hellman-to-Caesar demonstration are educational examples.
+New AES files use AES-256-GCM. Decryption checks the authentication tag before publishing the output. A wrong password or a modified file causes decryption to fail.
+
+The versioned format contains a header, a random 16-byte salt, a random 12-byte nonce, ciphertext and a 16-byte tag. The header is authenticated. Passwords are processed with PBKDF2-HMAC-SHA256 using 600,000 iterations.
+
+Existing OpenSSL AES-256-CBC files can still be decrypted. Legacy CBC files have no authentication, so verify their contents against a trusted copy before re-encrypting them. Older versions of CryptoVault cannot read the new GCM format.
+
+Caesar, transposition and the Diffie-Hellman-to-Caesar demonstration are educational examples.
